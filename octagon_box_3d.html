@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alfreds Småkakeboks — 3D Konfigurator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Playfair+Display:wght@700&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0e0e10; --panel: #16161a; --border: #2a2a32;
+    --accent: #c8a96e; --accent2: #7eb8c9; --text: #e8e4dc; --muted: #6e6e7a; --radius: 8px;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; display: flex; height: 100vh; overflow: hidden; }
+  #canvas-wrap { flex: 1; position: relative; cursor: grab; }
+  #canvas-wrap:active { cursor: grabbing; }
+  canvas { display: block; width: 100% !important; height: 100% !important; }
+  #panel {
+    width: 300px; min-width: 260px; background: var(--panel);
+    border-left: 1px solid var(--border); display: flex; flex-direction: column;
+    overflow-y: auto; padding: 24px 20px 32px; gap: 18px;
+  }
+  h1 { font-family: 'Playfair Display', serif; font-size: 1.25rem; color: var(--accent); letter-spacing: 0.02em; border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 2px; }
+  .section-label { font-size: 0.65rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; margin-top: 2px; }
+  .control-group { display: flex; flex-direction: column; gap: 11px; }
+  .control { display: flex; flex-direction: column; gap: 4px; }
+  .control-row { display: flex; justify-content: space-between; align-items: center; }
+  label { font-size: 0.72rem; color: var(--text); opacity: 0.85; }
+  .val { font-size: 0.72rem; color: var(--accent); min-width: 58px; text-align: right; }
+  input[type=range] { -webkit-appearance: none; width: 100%; height: 3px; background: var(--border); border-radius: 2px; outline: none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); cursor: pointer; box-shadow: 0 0 6px rgba(200,169,110,0.5); transition: transform 0.15s; }
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.25); }
+  .color-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatch { width: 26px; height: 26px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: border-color 0.2s, transform 0.15s; }
+  .swatch:hover { transform: scale(1.12); }
+  .swatch.active { border-color: var(--text); }
+  .divider { height: 1px; background: var(--border); margin: 2px 0; }
+  .toggle-row { display: flex; justify-content: space-between; align-items: center; }
+  .toggle { position: relative; width: 38px; height: 20px; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track { position: absolute; inset: 0; background: var(--border); border-radius: 20px; cursor: pointer; transition: background 0.2s; }
+  .toggle input:checked + .toggle-track { background: var(--accent); }
+  .toggle-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; background: var(--text); border-radius: 50%; transition: transform 0.2s; }
+  .toggle input:checked + .toggle-track::after { transform: translateX(18px); }
+  .hint { font-size: 0.62rem; color: var(--muted); text-align: center; padding-top: 2px; }
+  .btn-row { display: flex; gap: 8px; margin-top: auto; }
+  .btn { flex: 1; background: transparent; border: 1px solid var(--accent); color: var(--accent); font-family: 'DM Mono', monospace; font-size: 0.68rem; letter-spacing: 0.06em; padding: 9px 4px; border-radius: var(--radius); cursor: pointer; transition: background 0.2s, color 0.2s; text-transform: uppercase; }
+  .btn:hover { background: var(--accent); color: var(--bg); }
+  #info-overlay { position: absolute; bottom: 16px; left: 16px; font-size: 0.62rem; color: var(--muted); pointer-events: none; }
+  .dims-box { background: rgba(200,169,110,0.06); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.65rem; color: var(--muted); line-height: 1.9; }
+  .dims-box span { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="canvas-wrap">
+  <canvas id="c"></canvas>
+  <div id="info-overlay">Dra for å rotere · Scroll for å zoome</div>
+</div>
+
+<div id="panel">
+  <h1>Alfreds Småkakeboks</h1>
+
+  <div class="dims-box" id="dims-readout">Laster…</div>
+
+  <div>
+    <div class="section-label">— Boks</div>
+    <div class="control-group">
+      <div class="control">
+        <div class="control-row"><label>Ytre radius</label><span class="val" id="v-br">10.0 cm</span></div>
+        <input type="range" id="s-br" min="4" max="25" step="0.5" value="10">
+      </div>
+      <div class="control">
+        <div class="control-row"><label>Høyde</label><span class="val" id="v-bh">12.0 cm</span></div>
+        <input type="range" id="s-bh" min="3" max="35" step="0.5" value="12">
+      </div>
+      <div class="control">
+        <div class="control-row"><label>Veggtykkelse</label><span class="val" id="v-bw">0.8 cm</span></div>
+        <input type="range" id="s-bw" min="0.2" max="3" step="0.1" value="0.8">
+      </div>
+      <div class="control">
+        <div class="control-row"><label>Bunntykkelse</label><span class="val" id="v-bf">0.8 cm</span></div>
+        <input type="range" id="s-bf" min="0.2" max="4" step="0.1" value="0.8">
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div>
+    <div class="section-label">— Lokk</div>
+    <div class="control-group">
+      <div class="control">
+        <div class="control-row"><label>Konushøyde</label><span class="val" id="v-lh">7.0 cm</span></div>
+        <input type="range" id="s-lh" min="1" max="25" step="0.5" value="7">
+      </div>
+      <div class="control">
+        <div class="control-row"><label>Spissradius</label><span class="val" id="v-lr">0.8 cm</span></div>
+        <input type="range" id="s-lr" min="0.1" max="3" step="0.1" value="0.8">
+      </div>
+      <div class="control">
+        <div class="control-row"><label>Skjørt-dybde</label><span class="val" id="v-lo">1.2 cm</span></div>
+        <input type="range" id="s-lo" min="0.2" max="5" step="0.1" value="1.2">
+      </div>
+      <div class="toggle-row">
+        <label>Lokk av</label>
+        <label class="toggle"><input type="checkbox" id="t-lid"><div class="toggle-track"></div></label>
+      </div>
+      <div class="toggle-row">
+        <label>Animer lokk</label>
+        <label class="toggle"><input type="checkbox" id="t-anim"><div class="toggle-track"></div></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div>
+    <div class="section-label">— Farger</div>
+    <div class="control-group">
+      <div><label style="margin-bottom:6px;display:block">Boks</label><div class="color-row" id="colors-box"></div></div>
+      <div><label style="margin-bottom:6px;display:block">Lokk</label><div class="color-row" id="colors-lid"></div></div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div>
+    <div class="section-label">— Visning</div>
+    <div class="control-group">
+      <div class="toggle-row">
+        <label>Wireframe</label>
+        <label class="toggle"><input type="checkbox" id="t-wire"><div class="toggle-track"></div></label>
+      </div>
+      <div class="toggle-row">
+        <label>Åpen boks</label>
+        <label class="toggle"><input type="checkbox" id="t-open"><div class="toggle-track"></div></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint">1 enhet = 1 cm · 8-sidet polygon</div>
+
+  <div class="btn-row">
+    <button class="btn" id="export-btn">Eksporter PNG</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// 1 Three.js unit = 1 cm
+const canvas = document.getElementById('c');
+const wrap   = document.getElementById('canvas-wrap');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x0e0e10);
+
+const scene  = new THREE.Scene();
+scene.fog    = new THREE.Fog(0x0e0e10, 120, 300);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 1000);
+
+// Lights
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+const keyL = new THREE.DirectionalLight(0xfff5e0, 1.6);
+keyL.position.set(40, 60, 40);
+keyL.castShadow = true;
+keyL.shadow.mapSize.set(1024, 1024);
+scene.add(keyL);
+const fillL = new THREE.DirectionalLight(0x9bb8d4, 0.5);
+fillL.position.set(-30, 20, -30);
+scene.add(fillL);
+const rimL = new THREE.DirectionalLight(0xc8a96e, 0.4);
+rimL.position.set(0, -20, -40);
+scene.add(rimL);
+
+// Floor
+const flr = new THREE.Mesh(
+  new THREE.PlaneGeometry(2000, 2000),
+  new THREE.MeshStandardMaterial({ color: 0x121214, roughness: 0.9 })
+);
+flr.rotation.x = -Math.PI / 2;
+flr.receiveShadow = true;
+scene.add(flr);
+
+// ── State ─────────────────────────────────────────────────────
+const S = {
+  boxRadius:  10,
+  boxHeight:  12,
+  wallThick:  0.8,
+  floorThick: 0.8,
+  lidHeight:  7,
+  lidOverhang:1.2,
+  lidTipR:    0.8,
+  boxColor:   0x8b7355,
+  lidColor:   0xc8a96e,
+  wire:       false,
+  lidOff:     false,
+  openBox:    false,
+  animLid:    false,
+};
+
+// ── Geometry helpers ──────────────────────────────────────────
+function octShape(r) {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 8;
+    i === 0 ? s.moveTo(r * Math.cos(a), r * Math.sin(a))
+            : s.lineTo(r * Math.cos(a), r * Math.sin(a));
+  }
+  s.closePath();
+  return s;
+}
+
+function addHole(shape, r) {
+  const h = new THREE.Path();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 8;
+    i === 0 ? h.moveTo(r * Math.cos(a), r * Math.sin(a))
+            : h.lineTo(r * Math.cos(a), r * Math.sin(a));
+  }
+  h.closePath();
+  shape.holes.push(h);
+}
+
+function extrude(shape, depth) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+
+function buildBox(outerR, height, wallT, floorT, open) {
+  const g    = new THREE.Group();
+  const innR = Math.max(0.5, outerR - wallT);
+
+  // Walls
+  const wallS = octShape(outerR);
+  addHole(wallS, innR);
+  g.add(new THREE.Mesh(extrude(wallS, height)));
+
+  // Bottom slab (separate thickness)
+  const floorS = octShape(innR);
+  const floorM = new THREE.Mesh(extrude(floorS, floorT));
+  floorM.position.y = 0;
+  g.add(floorM);
+
+  // Outer bottom face (annular cap so walls look closed)
+  const outerCapS = octShape(outerR);
+  addHole(outerCapS, innR);
+  const outerCapG = new THREE.ShapeGeometry(outerCapS);
+  outerCapG.rotateX(-Math.PI / 2);
+  g.add(new THREE.Mesh(outerCapG));
+
+  if (!open) {
+    // Fully solid bottom face
+    const solidG = new THREE.ShapeGeometry(octShape(outerR));
+    solidG.rotateX(-Math.PI / 2);
+    g.add(new THREE.Mesh(solidG));
+  }
+
+  return g;
+}
+
+function buildLid(boxR, wallT, overhang, coneH, tipR) {
+  const g      = new THREE.Group();
+  const lidR   = boxR + overhang;
+  const skirtI = Math.max(0.5, boxR - wallT * 0.3);
+  const baseT  = 0.3; // flat base plate thickness
+
+  // Flat base plate
+  const baseG = extrude(octShape(lidR), baseT);
+  g.add(new THREE.Mesh(baseG)); // sits at y=0..baseT
+
+  // Skirt: hollow ring dropping DOWN from bottom of base plate
+  const skirtS = octShape(lidR);
+  addHole(skirtS, skirtI);
+  const skirtM = new THREE.Mesh(extrude(skirtS, overhang));
+  skirtM.position.y = -overhang; // drops below y=0
+  g.add(skirtM);
+
+  // Cone: 8-sided, aligned with octShape via rotateY(PI/8)
+  const coneG = new THREE.CylinderGeometry(tipR, lidR, coneH, 8, 1, false);
+  coneG.rotateY(Math.PI / 8);
+  const coneM = new THREE.Mesh(coneG);
+  coneM.position.y = baseT + coneH / 2; // on top of base plate
+  g.add(coneM);
+
+  return g;
+}
+
+// ── Materials ─────────────────────────────────────────────────
+let boxMat = new THREE.MeshStandardMaterial({ color: S.boxColor, roughness: 0.55, metalness: 0.15 });
+let lidMat = new THREE.MeshStandardMaterial({ color: S.lidColor, roughness: 0.40, metalness: 0.30 });
+
+function applyMat(grp, mat, wire) {
+  grp.traverse(c => {
+    if (!c.isMesh) return;
+    c.material = wire
+      ? new THREE.MeshBasicMaterial({ color: mat.color, wireframe: true, opacity: 0.75, transparent: true })
+      : mat.clone();
+    c.castShadow = true;
+    c.receiveShadow = true;
+  });
+}
+
+// ── Scene objects ─────────────────────────────────────────────
+const boxGrp = new THREE.Group();
+const lidGrp = new THREE.Group();
+scene.add(boxGrp);
+scene.add(lidGrp);
+
+function rebuild() {
+  while (boxGrp.children.length) boxGrp.remove(boxGrp.children[0]);
+  while (lidGrp.children.length) lidGrp.remove(lidGrp.children[0]);
+
+  const { boxRadius:br, boxHeight:bh, wallThick:wt, floorThick:ft,
+          lidHeight:lh, lidOverhang:lo, lidTipR:ltr, wire, lidOff, openBox } = S;
+
+  const box = buildBox(br, bh, wt, ft, openBox);
+  applyMat(box, boxMat, wire);
+  boxGrp.add(box);
+
+  if (!lidOff) {
+    const lid = buildLid(br, wt, lo, lh, ltr);
+    applyMat(lid, lidMat, wire);
+    lidGrp.add(lid);
+    lidGrp.position.y = bh; // sits on top of box
+  }
+
+  updateDims();
+  updateCamera();
+}
+
+// ── Lid animation ─────────────────────────────────────────────
+document.getElementById('t-anim').addEventListener('change', e => {
+  S.animLid = e.target.checked;
+  if (!S.animLid) lidGrp.position.y = S.boxHeight;
+});
+
+// ── Dims readout ──────────────────────────────────────────────
+function updateDims() {
+  const innR     = Math.max(0.5, S.boxRadius - S.wallThick);
+  const totalH   = (S.boxHeight + S.lidHeight + 0.3).toFixed(1);
+  document.getElementById('dims-readout').innerHTML =
+    `Ytre Ø: <span>${(S.boxRadius * 2).toFixed(1)} cm</span><br>` +
+    `Indre Ø: <span>${(innR * 2).toFixed(1)} cm</span><br>` +
+    `Bokshøyde: <span>${S.boxHeight.toFixed(1)} cm</span><br>` +
+    `Total høyde (m/lokk): <span>${totalH} cm</span><br>` +
+    `Vegg: <span>${S.wallThick.toFixed(1)} cm</span> · Bunn: <span>${S.floorThick.toFixed(1)} cm</span>`;
+}
+
+// ── Camera / orbit ────────────────────────────────────────────
+let drag = false, px = 0, py = 0;
+let theta = Math.PI / 4, phi = Math.PI / 3.5, orbitR = 55;
+
+function updateCamera() {
+  camera.position.set(
+    orbitR * Math.sin(phi) * Math.sin(theta),
+    orbitR * Math.cos(phi),
+    orbitR * Math.sin(phi) * Math.cos(theta)
+  );
+  camera.lookAt(0, S.boxHeight * 0.5, 0);
+}
+
+wrap.addEventListener('mousedown', e => { drag = true; px = e.clientX; py = e.clientY; });
+window.addEventListener('mouseup',  () => drag = false);
+window.addEventListener('mousemove', e => {
+  if (!drag) return;
+  theta -= (e.clientX - px) * 0.012;
+  phi = Math.max(0.12, Math.min(Math.PI * 0.48, phi + (e.clientY - py) * 0.01));
+  px = e.clientX; py = e.clientY;
+  updateCamera();
+});
+wrap.addEventListener('wheel', e => {
+  orbitR = Math.max(15, Math.min(120, orbitR + e.deltaY * 0.1));
+  updateCamera();
+}, { passive: true });
+let lt = null;
+wrap.addEventListener('touchstart', e => { lt = e.touches[0]; });
+wrap.addEventListener('touchmove', e => {
+  if (!lt) return;
+  const t = e.touches[0];
+  theta -= (t.clientX - lt.clientX) * 0.012;
+  phi = Math.max(0.12, Math.min(Math.PI * 0.48, phi + (t.clientY - lt.clientY) * 0.01));
+  lt = t; updateCamera(); e.preventDefault();
+}, { passive: false });
+
+// ── Resize ────────────────────────────────────────────────────
+function resize() {
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── Render loop ───────────────────────────────────────────────
+function animate(t) {
+  requestAnimationFrame(animate);
+  if (S.animLid && !S.lidOff) {
+    const lift = S.boxHeight * 0.5 + S.lidHeight + 4;
+    const phase = (Math.sin(t * 0.0014) + 1) / 2; // 0..1, ~4.5s cycle
+    lidGrp.position.y = S.boxHeight + phase * lift;
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+// ── Sliders ───────────────────────────────────────────────────
+function slider(id, valId, key) {
+  const el = document.getElementById(id);
+  const vl = document.getElementById(valId);
+  el.addEventListener('input', () => {
+    S[key] = parseFloat(el.value);
+    vl.textContent = S[key].toFixed(1) + ' cm';
+    rebuild();
+  });
+}
+slider('s-br', 'v-br', 'boxRadius');
+slider('s-bh', 'v-bh', 'boxHeight');
+slider('s-bw', 'v-bw', 'wallThick');
+slider('s-bf', 'v-bf', 'floorThick');
+slider('s-lh', 'v-lh', 'lidHeight');
+slider('s-lr', 'v-lr', 'lidTipR');
+slider('s-lo', 'v-lo', 'lidOverhang');
+
+document.getElementById('t-wire').addEventListener('change', e => { S.wire   = e.target.checked; rebuild(); });
+document.getElementById('t-lid') .addEventListener('change', e => { S.lidOff = e.target.checked; rebuild(); });
+document.getElementById('t-open').addEventListener('change', e => { S.openBox= e.target.checked; rebuild(); });
+
+// ── Swatches ──────────────────────────────────────────────────
+const bxCols = [
+  0x8b7355,0x4a3728,0x2c4a3e,0x1a2a4a,
+  0x8b3a3a,0xd4c5b0,0x3a3a3a,0x6b5b8a,
+  0x5a3e2b,0x2e5436,0x1c3a5e,0x6b2d2d,
+  0xe8ddd0,0x4a4a4a,0x8a6a3a,0x3d3050
+];
+const ldCols = [
+  0xc8a96e,0xe8d5a0,0x9ab89a,0x7eb8c9,
+  0xe0a878,0xd4a0a0,0xa0c4d4,0xf0e8c8,
+  0xe8c4a0,0xb8d4b8,0x88aac8,0xd4b8c8,
+  0xf5f0e8,0xc8d4a0,0xa8c8c8,0xe8b8a0
+];
+
+function makeSwatches(id, cols, cb) {
+  const c = document.getElementById(id);
+  cols.forEach((hex, i) => {
+    const sw = document.createElement('div');
+    sw.className = 'swatch' + (i === 0 ? ' active' : '');
+    sw.style.background = '#' + hex.toString(16).padStart(6, '0');
+    sw.addEventListener('click', () => {
+      c.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+      sw.classList.add('active'); cb(hex);
+    });
+    c.appendChild(sw);
+  });
+}
+makeSwatches('colors-box', bxCols, hex => {
+  S.boxColor = hex;
+  boxMat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.55, metalness: 0.15 });
+  rebuild();
+});
+makeSwatches('colors-lid', ldCols, hex => {
+  S.lidColor = hex;
+  lidMat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.40, metalness: 0.30 });
+  rebuild();
+});
+
+// ── Export ────────────────────────────────────────────────────
+document.getElementById('export-btn').addEventListener('click', () => {
+  renderer.render(scene, camera);
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = 'alfreds-smakakeboks.png';
+  a.click();
+});
+
+// ── Init ──────────────────────────────────────────────────────
+updateCamera();
+rebuild();
+</script>
+</body>
+</html>
