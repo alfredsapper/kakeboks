@@ -213,7 +213,19 @@ function octShape(r) {
   return s;
 }
 
+function circleShape(r, segs=64) {
+  const s = new THREE.Shape();
+  const pts = [];
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    pts.push(new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)));
+  }
+  s.setFromPoints(pts);
+  return s;
+}
+
 function addHole(shape, r) {
+  // Octagonal hole (outer bottom cap)
   const h = new THREE.Path();
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 - Math.PI / 8;
@@ -221,6 +233,18 @@ function addHole(shape, r) {
             : h.lineTo(r * Math.cos(a), r * Math.sin(a));
   }
   h.closePath();
+  shape.holes.push(h);
+}
+
+function addCircleHole(shape, r, segs=64) {
+  // Circular hole (inner cavity) — high segment count for smooth appearance
+  const h = new THREE.Path();
+  const pts = [];
+  for (let i = 0; i < segs; i++) {
+    const a = -(i / segs) * Math.PI * 2; // clockwise = hole winding
+    pts.push(new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)));
+  }
+  h.setFromPoints(pts);
   shape.holes.push(h);
 }
 
@@ -234,26 +258,26 @@ function buildBox(outerR, height, wallT, floorT, open) {
   const g    = new THREE.Group();
   const innR = Math.max(0.5, outerR - wallT);
 
-  // Walls
+  // Walls: octagonal outside, circular inside
   const wallS = octShape(outerR);
-  addHole(wallS, innR);
+  addCircleHole(wallS, innR);
   g.add(new THREE.Mesh(extrude(wallS, height)));
 
-  // Bottom slab (separate thickness) — offset up by floorT so it doesn't z-fight with the outer bottom cap
-  const floorS = octShape(innR);
+  // Bottom slab: circular (matches inner cavity)
+  const floorS = circleShape(innR);
   const floorM = new THREE.Mesh(extrude(floorS, floorT));
   floorM.position.y = floorT;
   g.add(floorM);
 
   if (!open) {
-    // Single solid bottom face — replaces both the annular cap and the solid face
+    // Single solid octagonal bottom face
     const solidG = new THREE.ShapeGeometry(octShape(outerR));
     solidG.rotateX(-Math.PI / 2);
     g.add(new THREE.Mesh(solidG));
   } else {
-    // Open box: just the annular cap (no inner floor visible from below)
+    // Open box: octagonal annular cap with circular hole
     const outerCapS = octShape(outerR);
-    addHole(outerCapS, innR);
+    addCircleHole(outerCapS, innR);
     const outerCapG = new THREE.ShapeGeometry(outerCapS);
     outerCapG.rotateX(-Math.PI / 2);
     g.add(new THREE.Mesh(outerCapG));
