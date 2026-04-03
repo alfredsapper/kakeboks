@@ -239,24 +239,24 @@ function buildBox(outerR, height, wallT, floorT, open) {
   addHole(wallS, innR);
   g.add(new THREE.Mesh(extrude(wallS, height)));
 
-  // Bottom slab (separate thickness)
+  // Bottom slab (separate thickness) — offset up by floorT so it doesn't z-fight with the outer bottom cap
   const floorS = octShape(innR);
   const floorM = new THREE.Mesh(extrude(floorS, floorT));
-  floorM.position.y = 0;
+  floorM.position.y = floorT;
   g.add(floorM);
 
-  // Outer bottom face (annular cap so walls look closed)
-  const outerCapS = octShape(outerR);
-  addHole(outerCapS, innR);
-  const outerCapG = new THREE.ShapeGeometry(outerCapS);
-  outerCapG.rotateX(-Math.PI / 2);
-  g.add(new THREE.Mesh(outerCapG));
-
   if (!open) {
-    // Fully solid bottom face
+    // Single solid bottom face — replaces both the annular cap and the solid face
     const solidG = new THREE.ShapeGeometry(octShape(outerR));
     solidG.rotateX(-Math.PI / 2);
     g.add(new THREE.Mesh(solidG));
+  } else {
+    // Open box: just the annular cap (no inner floor visible from below)
+    const outerCapS = octShape(outerR);
+    addHole(outerCapS, innR);
+    const outerCapG = new THREE.ShapeGeometry(outerCapS);
+    outerCapG.rotateX(-Math.PI / 2);
+    g.add(new THREE.Mesh(outerCapG));
   }
 
   return g;
@@ -341,11 +341,13 @@ document.getElementById('t-anim').addEventListener('change', e => {
 // ── Dims readout ──────────────────────────────────────────────
 function updateDims() {
   const innR     = Math.max(0.5, S.boxRadius - S.wallThick);
+  const innerH   = Math.max(0, S.boxHeight - S.floorThick);
   const totalH   = (S.boxHeight + S.lidHeight + 0.3).toFixed(1);
   document.getElementById('dims-readout').innerHTML =
     `Ytre Ø: <span>${(S.boxRadius * 2).toFixed(1)} cm</span><br>` +
     `Indre Ø: <span>${(innR * 2).toFixed(1)} cm</span><br>` +
-    `Bokshøyde: <span>${S.boxHeight.toFixed(1)} cm</span><br>` +
+    `Bokshøyde (ytre): <span>${S.boxHeight.toFixed(1)} cm</span><br>` +
+    `Bokshøyde (indre): <span>${innerH.toFixed(1)} cm</span><br>` +
     `Total høyde (m/lokk): <span>${totalH} cm</span><br>` +
     `Vegg: <span>${S.wallThick.toFixed(1)} cm</span> · Bunn: <span>${S.floorThick.toFixed(1)} cm</span>`;
 }
